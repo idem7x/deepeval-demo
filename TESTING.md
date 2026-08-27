@@ -253,3 +253,23 @@ assert m.is_successful(), f"Faithfulness {m.score:.2f}: {m.reason}"
 - Розширити сюїти на нові провайдери (Anthropic як SUT, Ollama як judge) через `make eval-matrix`.
 - Додати `multimodal/` тести (маркер уже зарезервований).
 - Підняти smoke-пороги ближче до `local`, коли RAG-якість стабілізується.
+
+---
+
+## TypeScript-сюїта — `evals-ts/`
+
+Повне дзеркало `tests/eval/` на TypeScript (npm-пакет `deepeval` + vitest).
+Python-бекенд лишається SUT — TS-тести гейтять його через `POST /chat`,
+тому оцінки відображають ту саму prod-поведінку. Ті самі метрики, пороги,
+goldens.json і smoke/local-розбиття.
+
+```bash
+cd evals-ts && npm install
+npm test                # smoke (бекенд має бути запущений: make dev)
+npm run test:negative   # negative-контролі, judge-only, бекенд не потрібен
+npm run test:local      # EVAL_LOCAL=1 — всі 12 goldens, layered DAG, ArenaGEval
+```
+
+Деталі портування (напрямок скорів у TS-метриках, zod замість Pydantic,
+patch для packaging-бага deepeval@0.9.x) — у `evals-ts/README.md`.
+CI: job `eval-ts` у `.github/workflows/smoke.yml`.

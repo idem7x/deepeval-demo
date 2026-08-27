@@ -141,3 +141,91 @@ jobs:
             .deepeval/
           if-no-files-found: ignore
           retention-days: 14
+
+  # ---------------------------------------------------------------------------
+  # TypeScript eval suite (evals-ts/) — the TS mirror of tests/eval, graded
+  # over HTTP against the same backend. Same trigger policy as `eval`.
+  # ---------------------------------------------------------------------------
+  eval-ts:
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    if: >
+      github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && inputs.run_eval == 'true')
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python (backend SUT)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: evals-ts/package-lock.json
+
+      - name: Cache pip
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-py3.12-${{ hashFiles('pyproject.toml') }}
+          restore-keys: |
+            pip-${{ runner.os }}-py3.12-
+
+      - name: Cache ChromaDB ONNX model
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/chroma
+          key: chroma-onnx-all-MiniLM-L6-v2
+
+      - name: Install backend
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[llm,rag,eval]"
+
+      - name: Install evals-ts
+        working-directory: evals-ts
+        run: npm ci
+
+      - name: Verify OPENAI_API_KEY is set
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          if [ -z "$OPENAI_API_KEY" ]; then
+            echo "::error::OPENAI_API_KEY secret is not configured. Add it in Settings → Secrets → Actions."
+            exit 1
+          fi
+
+      - name: Seed ChromaDB (curated docs only — raw/ is gitignored)
+        run: python -m scripts.seed_chroma
+
+      - name: Start backend
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          python -m uvicorn apps.backend.main:app --host 127.0.0.1 --port 8000 &
+          for i in $(seq 1 30); do
+            curl -sf http://127.0.0.1:8000/models > /dev/null && break
+            sleep 1
+          done
+          curl -sf http://127.0.0.1:8000/models > /dev/null
+
+      - name: TypeScript typecheck
+        working-directory: evals-ts
+        run: npm run typecheck
+
+      - name: TS eval smoke tests
+        working-directory: evals-ts
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          SMOKE_MAX_CASES: "50"
+          JUDGE_MODEL: "gpt-4o-mini"
+          SUT_MODEL: "gpt-4o-mini"
+        run: npm test
