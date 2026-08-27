@@ -1,0 +1,25 @@
+{
+  "name": "deepeval-lab-evals-ts",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "TypeScript port of the DeepEval eval suites (mirror of tests/eval). The Python backend stays the SUT; these tests grade it over HTTP.",
+  "scripts": {
+    "postinstall": "node scripts/patch-deepeval.mjs",
+    "test": "vitest run",
+    "test:smoke": "vitest run",
+    "test:local": "EVAL_LOCAL=1 vitest run",
+    "test:negative": "vitest run negative",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@anthropic-ai/sdk": "^0.120.0",
+    "@sentry/node": "^10.71.0",
+    "@types/node": "^22.19.0",
+    "deepeval": "^0.9.13",
+    "dotenv": "^17.4.2",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.11",
+    "zod": "^4.4.3"
+  }
+}
